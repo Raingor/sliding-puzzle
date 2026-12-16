@@ -3,8 +3,10 @@ import { mountCharacters } from './characters';
 import { canMove, createDailyGame, createGame, dailyDateAt, directionIndex, elapsed, move, moveDirection, type Direction, type Size } from './engine';
 import { bestFor, load, record, restore, save, type StorageLike } from './storage';
 import { closeIcon, helpIcon, restartIcon } from './icons';
+import { awardGamePoints, mountPointsPanel } from './points';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
+mountPointsPanel('华容道');
 app.innerHTML = `
   <div class="page-shell">
     <header class="masthead">
@@ -53,6 +55,7 @@ let game = data.current ? restore(data.current, Date.now()) : createGame(3);
 let gesture: { x: number; y: number; id: number } | null = null;
 let suppressClickUntil = 0;
 let lastSize: Size | undefined;
+let runId = crypto.randomUUID();
 const timeText = (ms: number) => {
   const total = Math.floor(ms / 1000), minutes = Math.floor(total / 60), seconds = total % 60;
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
@@ -127,6 +130,7 @@ function accept(next: typeof game) {
   game = next;
   let improved = false;
   if (game.status === 'won') {
+    awardGamePoints('sliding-puzzle', runId);
     const result = record(data, game); data = result.data; improved = result.improved;
   }
   render(); persist();
@@ -141,6 +145,7 @@ function accept(next: typeof game) {
   }
 }
 function restart(size = game.size, mode = game.mode ?? 'classic') {
+  runId = crypto.randomUUID();
   gesture = null;
   if (winDialog.open) winDialog.close();
   game = mode === 'daily' ? createDailyGame(size, dailyDateAt()) : createGame(size);
