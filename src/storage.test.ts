@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createGame, move, type Game } from './engine';
-import { load, record, restore, save, STORAGE_KEY, type SavedData, type StorageLike } from './storage';
+import { createDailyGame, createGame, move, type Game } from './engine';
+import { bestFor, load, record, restore, save, STORAGE_KEY, type SavedData, type StorageLike } from './storage';
 
 const base: SavedData = { version: 1, best: {} };
 const store = (raw: unknown): StorageLike => ({ getItem: () => typeof raw === 'string' ? raw : JSON.stringify(raw), setItem: () => {} });
@@ -64,5 +64,24 @@ describe('安全本地存储', () => {
     expect(result.data.best[3]?.moves).toBe(8);
     expect(record(result.data, createGame(3)).data).toBe(result.data);
     expect(record(result.data, { ...game, moves: 20, elapsedMs: 6000 }).improved).toBe(false);
+  });
+  it('兼容旧存档，并按日期和尺寸隔离每日成绩', () => {
+    const legacy = load(store({ version: 1, best: { 3: { moves: 12, timeMs: 4000 } }, current }));
+    expect(legacy.best[3]).toEqual({ moves: 12, timeMs: 4000 });
+    expect(legacy.daily).toBeUndefined();
+    const daily = { ...createDailyGame(3, '2026-12-15'), status: 'won' as const, moves: 24, elapsedMs: 5000, startedAt: null } as Game;
+    const first = record(legacy, daily);
+    expect(first.improved).toBe(true);
+    expect(bestFor(first.data, daily)).toEqual({ moves: 24, timeMs: 5000 });
+    expect(record(first.data, { ...daily, moves: 24, elapsedMs: 6000 }).improved).toBe(false);
+    expect(record(first.data, { ...daily, mode: 'daily', dailyDate: '2026-12-16' }).data.daily?.['2026-12-16']?.[3]).toEqual({ moves: 24, timeMs: 5000 });
+    expect(first.data.best[3]).toEqual({ moves: 12, timeMs: 4000 });
+  });
+  it('每日完成记录保存模式和日期', () => {
+    let raw = '';
+    const writable: StorageLike = { getItem: () => raw, setItem: (_, value) => { raw = value; } };
+    const game = createDailyGame(3, '2026-12-15');
+    expect(save(writable, base, game, 100)).toBe(true);
+    expect(load(writable).current).toMatchObject({ mode: 'daily', dailyDate: '2026-12-15' });
   });
 });

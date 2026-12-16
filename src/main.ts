@@ -1,7 +1,7 @@
 import './style.css';
 import { mountCharacters } from './characters';
-import { canMove, createGame, directionIndex, elapsed, move, moveDirection, type Direction, type Size } from './engine';
-import { load, record, restore, save, type StorageLike } from './storage';
+import { canMove, createDailyGame, createGame, dailyDateAt, directionIndex, elapsed, move, moveDirection, type Direction, type Size } from './engine';
+import { bestFor, load, record, restore, save, type StorageLike } from './storage';
 import { closeIcon, helpIcon, restartIcon } from './icons';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
@@ -25,10 +25,11 @@ app.innerHTML = `
         <aside class="control-area" aria-label="游戏操作">
           <div class="control-heading"><span class="tiny-label">CHOOSE YOUR PACE</span><h2>从容，或是挑战。</h2></div>
           <div id="companion-host" class="companion-host" aria-label="陪伴角色"></div>
+          <div class="mode-controls"><div class="mode-picker" role="group" aria-label="游戏模式"><button data-mode="classic" aria-pressed="true">经典随机</button><button data-mode="daily" aria-pressed="false">每日挑战</button></div><p id="challenge-date" class="challenge-date"></p></div>
           <div class="size-picker" role="group" aria-label="棋盘尺寸"><button data-size="3" aria-pressed="true"><strong>3 × 3</strong><span>轻松入门</span></button><button data-size="4" aria-pressed="false"><strong>4 × 4</strong><span>进阶挑战</span></button></div>
-          <div class="best-record"><span class="tiny-label">PERSONAL BEST / 个人最佳</span><p id="best">尚无纪录，等你归位。</p><small>最少步数与最快用时分别记录</small></div>
+          <div class="best-record"><span class="tiny-label" id="best-label">经典 / 个人最佳</span><p id="best">尚无纪录，等你归位。</p><small id="best-note">最少步数与最快用时分别记录</small></div>
           <div class="movement-controls"><div><h3>让数字向这边移动</h3><p id="input-help">方向键 / 在棋盘上滑动<br>箭头始终表示<strong>数字块</strong>的移动方向</p></div><div class="dpad" role="group" aria-label="数字块移动方向"><button data-direction="up" aria-label="数字块向上移动">↑</button><button data-direction="left" aria-label="数字块向左移动">←</button><span aria-hidden="true">移</span><button data-direction="right" aria-label="数字块向右移动">→</button><button data-direction="down" aria-label="数字块向下移动">↓</button></div></div>
-          <button id="restart" class="restart-button">${restartIcon} 重新开局<span class="button-note">重新打乱</span></button>
+          <button id="restart" class="restart-button">${restartIcon} 重新开局<span class="button-note" id="restart-note">重新打乱</span></button>
           <p class="storage-note" id="storage-note">进度与纪录仅保存在这台设备</p>
           <div class="closing-note" aria-hidden="true"><span>01 — 08 / 15</span><p>不必急于抵达，<br>每一次移动，都更接近秩序。</p></div>
         </aside>
@@ -40,6 +41,7 @@ app.innerHTML = `
   <dialog id="win-dialog" aria-labelledby="win-title"><button class="dialog-close" data-close="win-dialog" aria-label="关闭完成结算">${closeIcon}</button><p class="eyebrow">EVERYTHING IN ITS PLACE</p><div class="win-seal" aria-hidden="true">归</div><h2 id="win-title">恰好，各归其位。</h2><p class="win-sub">你把散落的数字，拼成了秩序。</p><div class="win-result"><span><strong id="win-moves"></strong> 步</span><span><strong id="win-time"></strong> 用时</span></div><p id="win-best"></p><button class="primary-button" id="play-again">再来一局</button><button class="text-button finish-view" data-close="win-dialog">留在完成的棋盘</button></dialog>
 `;
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+$('#help-dialog ol').insertAdjacentHTML('beforeend', '<li>经典模式每次随机打乱；每日挑战按 UTC+8 日期与尺寸固定同一条合法洗牌路线，可反复挑战。每日成绩优先比较实际移动步数，同步数再比用时，独立于经典纪录。切换模式会替换当前局面；UTC+8 午夜后每日盘面更新，旧日成绩保留。</li>');
 mountCharacters($('#companion-host'));
 const board = $<HTMLDivElement>('#board');
 const helpDialog = $<HTMLDialogElement>('#help-dialog');
@@ -106,10 +108,18 @@ function render() {
   $('#status').dataset.state = game.status;
   document.querySelectorAll<HTMLButtonElement>('[data-size]').forEach(button => button.setAttribute('aria-pressed', String(Number(button.dataset.size) === game.size)));
   document.querySelectorAll<HTMLButtonElement>('[data-direction]').forEach(button => button.setAttribute('aria-disabled', String(game.status === 'won' || directionIndex(game, button.dataset.direction as Direction) === -1)));
-  const best = data.best[game.size];
+  const daily = game.mode === 'daily';
+  document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.mode === (game.mode ?? 'classic'))));
+  $('#challenge-date').textContent = daily ? `${game.dailyDate} · UTC+8 每日固定盘面` : `经典随机 · 今日 ${dailyDateAt()}（UTC+8）`;
+  $('#best-label').textContent = daily ? `${game.dailyDate} / 本尺寸每日最佳` : '经典 / 本尺寸个人最佳';
+  $('#best-note').textContent = daily ? '按实际步数排名，同步数再比较用时' : '最少步数与最快用时分别记录';
+  $('#restart-note').textContent = daily ? '重试同一题' : '重新打乱';
+  $('#play-again').textContent = daily ? '再试今日挑战' : '再来一局';
+  const best = bestFor(data, game);
   $('#best').textContent = best ? `${best.moves} 步 / ${timeText(best.timeMs)}` : '尚无纪录，等你归位。';
 }
 function accept(next: typeof game) {
+  if (refreshDaily()) return;
   if (next === game) {
     if (game.status !== 'won') $('#live-message').textContent = '这个方向暂时移不动，试试空格旁的数字。';
     return;
@@ -124,16 +134,24 @@ function accept(next: typeof game) {
   if (game.status === 'won') {
     $('#win-moves').textContent = String(game.moves);
     $('#win-time').textContent = timeText(game.elapsedMs);
-    $('#win-best').textContent = improved ? '新的个人最佳，值得记住的一局。' : '又完成了一次专注的挑战。';
+    $('#win-best').textContent = game.mode === 'daily'
+      ? `${game.dailyDate} · ${improved ? '刷新本尺寸每日最佳！' : '今日挑战再次完成。'}`
+      : improved ? '新的个人最佳，值得记住的一局。' : '又完成了一次专注的挑战。';
     openDialog(winDialog);
   }
 }
-function restart(size = game.size) {
+function restart(size = game.size, mode = game.mode ?? 'classic') {
   gesture = null;
   if (winDialog.open) winDialog.close();
-  game = createGame(size);
+  game = mode === 'daily' ? createDailyGame(size, dailyDateAt()) : createGame(size);
   render(); persist();
-  $('#live-message').textContent = '新的一局已打乱，点击相邻数字开始。';
+  $('#live-message').textContent = mode === 'daily' ? '每日固定盘面已就绪，点击相邻数字开始。' : '新的一局已打乱，点击相邻数字开始。';
+}
+function refreshDaily(): boolean {
+  if (game.mode !== 'daily' || game.dailyDate === dailyDateAt()) return false;
+  restart();
+  $('#live-message').textContent = 'UTC+8 已进入新一天，今日挑战已更新，旧日成绩保留。';
+  return true;
 }
 board.addEventListener('click', event => {
   if (Date.now() < suppressClickUntil) return;
@@ -164,12 +182,16 @@ board.addEventListener('pointercancel', () => { gesture = null; });
 $('#help-open').addEventListener('click', () => openDialog(helpDialog));
 document.querySelectorAll<HTMLButtonElement>('[data-close]').forEach(button => button.addEventListener('click', () => $<HTMLDialogElement>(`#${button.dataset.close}`).close()));
 document.querySelectorAll<HTMLButtonElement>('[data-size]').forEach(button => button.addEventListener('click', () => { if (Number(button.dataset.size) !== game.size) restart(Number(button.dataset.size) as Size); }));
+document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach(button => button.addEventListener('click', () => {
+  const mode = button.dataset.mode === 'daily' ? 'daily' : 'classic';
+  if (mode !== (game.mode ?? 'classic')) restart(game.size, mode);
+}));
 document.querySelectorAll<HTMLButtonElement>('[data-direction]').forEach(button => button.addEventListener('click', () => accept(moveDirection(game, button.dataset.direction as Direction, Date.now()))));
 $('#restart').addEventListener('click', () => restart());
 $('#play-again').addEventListener('click', () => { restart(); board.focus(); });
-window.setInterval(() => { $('#timer').textContent = timeText(elapsed(game, Date.now())); }, 200);
+window.setInterval(() => { refreshDaily(); $('#timer').textContent = timeText(elapsed(game, Date.now())); }, 200);
 window.addEventListener('pagehide', persist);
-document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); else refreshDaily(); });
 render(); persist();
 if (game.status === 'playing') $('#live-message').textContent = '已恢复上次进度，继续归位。';
 if (game.status === 'won') $('#live-message').textContent = '上次挑战已完成，随时可以重新开局。';

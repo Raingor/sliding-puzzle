@@ -1,7 +1,8 @@
 export type Size = 3 | 4;
 export type Direction = 'up' | 'down' | 'left' | 'right';
 export type Status = 'ready' | 'playing' | 'won';
-export interface Game {
+export type Challenge = { mode?: 'classic'; dailyDate?: never } | { mode: 'daily'; dailyDate: string };
+export type Game = Challenge & {
   size: Size;
   board: number[];
   moves: number;
@@ -41,6 +42,25 @@ export function createGame(size: Size, random: () => number = Math.random, steps
   for (let step = 0; step < count; step++) walk();
   if (isSolved(board)) walk();
   return { size, board, moves: 0, status: 'ready', startedAt: null, elapsedMs: 0, shufflePath };
+}
+
+export function dailyDateAt(now: number = Date.now()): string {
+  return new Date(now + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function seedFor(date: string, size: Size): number {
+  let seed = 2166136261;
+  for (const character of `${date}:${size}`) seed = Math.imul(seed ^ character.charCodeAt(0), 16777619) >>> 0;
+  return seed || 1;
+}
+
+export function createDailyGame(size: Size, date = dailyDateAt()): Game {
+  let seed = seedFor(date, size);
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  return { ...createGame(size, random), mode: 'daily', dailyDate: date };
 }
 
 export function elapsed(game: Game, now: number): number {

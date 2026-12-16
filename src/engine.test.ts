@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canMove, createGame, directionIndex, elapsed, goal, isSolved, isValidBoard, move, moveDirection, neighbors, type Game, type Size } from './engine';
+import { canMove, createDailyGame, createGame, dailyDateAt, directionIndex, elapsed, goal, isSolved, isValidBoard, move, moveDirection, neighbors, type Game, type Size } from './engine';
 
 const seeded = (seed: number) => () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
 const fixture = (board = [1, 2, 3, 4, 5, 6, 7, 0, 8]): Game => ({ size: 3, board, moves: 0, status: 'ready', startedAt: null, elapsedMs: 0, shufflePath: [] });
@@ -102,5 +102,19 @@ describe('存档棋盘的排列与奇偶性', () => {
   });
   it('拒绝重复、越界、错长度和非整数', () => {
     for (const value of [null, [], [1,2,3,4,5,6,7,8,8], [1,2,3,4,5,6,7,8,9], [1,2,3,4,5,6,7,0,8.1]]) expect(isValidBoard(value, 3)).toBe(false);
+  });
+});
+
+describe('每日固定洗牌', () => {
+  it('同一日期和尺寸得到相同合法路线，并隔离日期与尺寸', () => {
+    const first = createDailyGame(3, '2026-12-15');
+    expect(createDailyGame(3, '2026-12-15')).toMatchObject({ board: first.board, shufflePath: first.shufflePath, mode: 'daily', dailyDate: '2026-12-15' });
+    expect(isValidBoard(first.board, 3)).toBe(true);
+    expect(createDailyGame(4, '2026-12-15').board).not.toEqual(first.board);
+    expect(createDailyGame(3, '2026-12-16').board).not.toEqual(first.board);
+  });
+  it('日期按 UTC+8 计算', () => {
+    expect(dailyDateAt(Date.parse('2026-12-14T15:59:59.999Z'))).toBe('2026-12-14');
+    expect(dailyDateAt(Date.parse('2026-12-14T16:00:00.000Z'))).toBe('2026-12-15');
   });
 });

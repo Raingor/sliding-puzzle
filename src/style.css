@@ -8,3 +8,5 @@
 .restart-button > svg { width: 18px; height: 18px; flex: 0 0 auto; }
 .text-button > svg { width: 17px; height: 17px; flex: 0 0 auto; }
 .dialog-close > svg { width: 20px; height: 20px; display: block; }
+.mode-controls{margin-bottom:14px}.mode-picker{display:flex;gap:6px}.mode-picker button{flex:1;min-height:42px;padding:9px 6px;border:1px solid #cbd8df;border-radius:5px;background:#edf1ef;font-size:12px}.mode-picker button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}.challenge-date{font-size:10px;line-height:1.7;color:var(--muted);margin:8px 0 0;overflow-wrap:anywhere}
+@media(max-width:680px){.control-area>.mode-controls{grid-column:1/-1;grid-row:2;margin:0}.control-area>.size-picker{grid-row:3}.control-area>.movement-controls{grid-row:4}.control-area>.restart-button{grid-row:5}.control-area>.best-record{grid-row:6}.control-area>.storage-note{grid-row:7}}

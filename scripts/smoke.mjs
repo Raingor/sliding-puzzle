@@ -161,6 +161,13 @@ try {
   const blocked = await setup(undefined, {}, 'blocked');
   await blocked.page.locator('.tile[data-movable="true"]').first().click();
   check('blocked localStorage still fully playable with honest feedback', await blocked.page.locator('#moves').textContent() === '1' && (await blocked.page.locator('#storage-note').textContent()).includes('不可用'));
+  const daily = await setup(fixture());
+  await daily.page.locator('[data-mode="daily"]').click();
+  const dailyBefore = await getSave(daily.page);
+  check('daily mode shows UTC+8 date and records a legal fixed board', dailyBefore.current.mode === 'daily' && dailyBefore.current.dailyDate && await daily.page.locator('#challenge-date').textContent().then(text => text.includes('UTC+8 每日固定盘面')));
+  await daily.page.reload({ waitUntil: 'networkidle' });
+  const dailyAfter = await getSave(daily.page);
+  check('daily challenge restores the same date and board after reload', dailyAfter.current.mode === 'daily' && dailyAfter.current.dailyDate === dailyBefore.current.dailyDate && JSON.stringify(dailyAfter.current.board) === JSON.stringify(dailyBefore.current.board));
   check('no pageerror, console error, failed request or HTTP error', errors.length === 0);
   await writeFile(`${out}${label}-report.json`, JSON.stringify({ base, checks, errors, screenshots: [`${label}-desktop.png`, `${label}-victory.png`, `${label}-four.png`, `${label}-mobile.png`, `${label}-narrow-four.png`] }, null, 2));
   console.log(`Completed ${checks.length} browser checks at ${base}`);
